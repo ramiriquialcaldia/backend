@@ -47,6 +47,13 @@ origins = [
     "http://127.0.0.1:4200",
 ]
 
+# Dirección del frontend publicado en Azure
+frontend_url = os.getenv("FRONTEND_URL", "").strip()
+
+if frontend_url:
+    origins.append(frontend_url.rstrip("/"))
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,        # Permite peticiones desde Angular
