@@ -6,6 +6,7 @@ import bcrypt
 from typing import Literal
 # from utils.auditoria import registrar_evento_auditoria
 from utils.contexto_auditoria import establecer_contexto_auditoria
+from utils.seguridad import generar_token
 
 router = APIRouter(
     prefix="/usuarios",
@@ -251,7 +252,12 @@ def login(req: LoginRequest):
             "usuario": user_name,
             "rol": rol,
             "estado": estado_texto,
-            "primer_ingreso": requiere_completar_datos
+            "primer_ingreso": requiere_completar_datos,
+            "access_token": generar_token(
+                int(id_usr),
+                requiere_completar_datos
+            ),
+            "token_type": "bearer"
         }
     except HTTPException:
         raise

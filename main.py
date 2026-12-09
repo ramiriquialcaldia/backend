@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 import os
 from fastapi.staticfiles import StaticFiles
 from utils.almacenamiento import guardar_archivo
+from utils.seguridad import usuario_autorizado
 
 # Importación de routers existentes
 from routers import personas, autorizaciones, usuarios, indicadores, trazabilidad, valoracion, consultas, documentos, exportar
@@ -65,17 +66,18 @@ app.add_middleware(
 
 # REGISTRO CENTRAL DE TODOS LOS ROUTERS / ENDPOINTS
 
-# Registro central de todos los routers
-app.include_router(personas.router)
-app.include_router(autorizaciones.router)
+# Protección de rutas mediante autenticación JWT
+proteccion = [Depends(usuario_autorizado)]
+
+app.include_router(personas.router, dependencies=proteccion)
+app.include_router(autorizaciones.router, dependencies=proteccion)
 app.include_router(usuarios.router)
-app.include_router(indicadores.router)
-app.include_router(trazabilidad.router)
-app.include_router(valoracion.router)
-app.include_router(consultas.router)
-app.include_router(valoracion.router)
-app.include_router(documentos.router)
-app.include_router(exportar.router)
+app.include_router(indicadores.router, dependencies=proteccion)
+app.include_router(trazabilidad.router, dependencies=proteccion)
+app.include_router(valoracion.router, dependencies=proteccion)
+app.include_router(consultas.router, dependencies=proteccion)
+app.include_router(documentos.router, dependencies=proteccion)
+app.include_router(exportar.router, dependencies=proteccion)
 
 @app.get("/")
 def ruta_raiz():
@@ -89,12 +91,16 @@ def consultar_huella_servidor():
 # ==========================================================
 # SERVICIO DE ARCHIVOS ESTÁTICOS (FOTOS Y PDFs)
 # ==========================================================
-os.makedirs("uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# os.makedirs("uploads", exist_ok=True)
+# app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 
 # Endpoint para subir foto (Cámara o Explorador de archivos - Puntos #3 y #4)
-@app.post("/archivos/subir-foto", tags=["Archivos"])
+@app.post(
+    "/archivos/subir-foto",
+    tags=["Archivos"],
+    dependencies=proteccion
+)
 async def subir_foto_persona(file: UploadFile = File(...)):
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
@@ -106,7 +112,11 @@ async def subir_foto_persona(file: UploadFile = File(...)):
 
 
 # Endpoint para subir PDF o documento soporte (Punto #5)
-@app.post("/archivos/subir-documento", tags=["Archivos"])
+@app.post(
+    "/archivos/subir-documento",
+    tags=["Archivos"],
+    dependencies=proteccion
+)
 async def subir_documento_pdf(file: UploadFile = File(...)):
     tipos_permitidos = ["application/pdf", "image/jpeg", "image/png"]
     if file.content_type not in tipos_permitidos:
@@ -120,22 +130,16 @@ async def subir_documento_pdf(file: UploadFile = File(...)):
 # ==========================================================
 # VISUALIZACIÓN DE FOTOGRAFÍAS Y PDF DESDE AZURE BLOB STORAGE
 # ==========================================================
-
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse
 from utils.almacenamiento import generar_url_visualizacion
 
 
 @app.get(
     "/archivos/ver/{contenedor}/{nombre}",
-    tags=["Archivos"]
+    tags=["Archivos"],
+    dependencies=proteccion
 )
 def visualizar_archivo(contenedor: str, nombre: str):
-
-    if os.getenv("PERMITIR_VISUALIZACION_PRUEBAS") != "1":
-        raise HTTPException(
-            status_code=403,
-            detail="Visualización de pruebas deshabilitada"
-        )
 
     try:
         url = generar_url_visualizacion(
@@ -143,9 +147,8 @@ def visualizar_archivo(contenedor: str, nombre: str):
             nombre
         )
 
-        return RedirectResponse(
-            url=url,
-            status_code=307,
+        return JSONResponse(
+            content={"url": url},
             headers={"Cache-Control": "no-store"}
         )
 
