@@ -69,12 +69,22 @@ def registrar_documento_persona(doc: DocumentoPersonaCreate, request: Request):
         establecer_contexto_auditoria(cursor, request, usuario_id=usuario_id)
 
         query = """
+            SET NOCOUNT ON;
+
+            DECLARE @Resultado TABLE (
+                Id INT,
+                FechaSubida DATETIME2
+            );
+
             INSERT INTO DOCUMENTOS_PERSONAS (
-                PersonaId, NombrePaciente, NombreArchivo, 
+                PersonaId, NombrePaciente, NombreArchivo,
                 TipoDocumento, UrlDocumento, SubidoPor
             )
             OUTPUT INSERTED.Id, INSERTED.FechaSubida
-            VALUES (?, ?, ?, ?, ?, ?)
+            INTO @Resultado (Id, FechaSubida)
+            VALUES (?, ?, ?, ?, ?, ?);
+
+            SELECT Id, FechaSubida FROM @Resultado;
         """
         cursor.execute(query, (
             doc.PersonaId,
