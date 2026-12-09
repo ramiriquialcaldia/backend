@@ -116,3 +116,47 @@ async def subir_documento_pdf(file: UploadFile = File(...)):
         )
     url_doc = await guardar_archivo(file, subcarpeta="documentos")
     return {"url": url_doc}
+
+# ==========================================================
+# VISUALIZACIÓN DE FOTOGRAFÍAS Y PDF DESDE AZURE BLOB STORAGE
+# ==========================================================
+
+from fastapi.responses import RedirectResponse
+from utils.almacenamiento import generar_url_visualizacion
+
+
+@app.get(
+    "/archivos/ver/{contenedor}/{nombre}",
+    tags=["Archivos"]
+)
+def visualizar_archivo(contenedor: str, nombre: str):
+
+    if os.getenv("PERMITIR_VISUALIZACION_PRUEBAS") != "1":
+        raise HTTPException(
+            status_code=403,
+            detail="Visualización de pruebas deshabilitada"
+        )
+
+    try:
+        url = generar_url_visualizacion(
+            contenedor,
+            nombre
+        )
+
+        return RedirectResponse(
+            url=url,
+            status_code=307,
+            headers={"Cache-Control": "no-store"}
+        )
+
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Archivo no permitido"
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Error al consultar el archivo"
+        )

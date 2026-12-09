@@ -26,7 +26,8 @@ async def guardar_archivo(file: UploadFile, subcarpeta: str = "fotos") -> str:
         contenedor_client = blob_service.get_container_client(contenedor_nombre)
 
         if not contenedor_client.exists():
-            contenedor_client.create_container(public_access="blob")
+            # contenedor_client.create_container(public_access="blob")
+            contenedor_client.create_container()
 
         blob_client = contenedor_client.get_blob_client(nombre_unico)
         blob_client.upload_blob(
@@ -44,3 +45,60 @@ async def guardar_archivo(file: UploadFile, subcarpeta: str = "fotos") -> str:
         f.write(contenido)
 
     return f"http://127.0.0.1:8000/uploads/{subcarpeta}/{nombre_unico}"
+
+def generar_url_visualizacion(contenedor: str, nombre: str) -> str:
+    from datetime import datetime, timedelta, timezone
+    from azure.storage.blob import (
+        BlobServiceClient,
+        BlobSasPermissions,
+        generate_blob_sas
+    )
+    import re
+
+    if contenedor not in [
+        "alcaldia-fotos",
+        "alcaldia-documentos"
+    ]:
+        raise ValueError("Contenedor no permitido")
+
+    if not re.fullmatch(
+        r"[a-f0-9]{32}\.(jpg|jpeg|png|webp|pdf)",
+        nombre
+    ):
+        raise ValueError("Archivo no permitido")
+
+    conexion = os.getenv(
+        "AZURE_STORAGE_CONNECTION_STRING", ""
+    ).strip()
+
+    if not conexion:
+        raise RuntimeError("Azure Storage no configurado")
+
+    datos = dict(
+        parte.split("=", 1)
+        for parte in conexion.split(";")
+        if "=" in parte
+    )
+
+    servicio = BlobServiceClient.from_connection_string(
+        conexion
+    )
+
+    blob = servicio.get_blob_client(
+        container=contenedor,
+        blob=nombre
+    )
+
+    sas = generate_blob_sas(
+        account_name=servicio.account_name,
+        container_name=contenedor,
+        blob_name=nombre,
+        account_key=datos["AccountKey"],
+        permission=BlobSasPermissions(read=True),
+        expiry=datetime.now(timezone.utc) + timedelta(hours=1),
+        protocol="https",
+        content_disposition="inline",
+        cache_control="private, no-store"
+    )
+
+    return f"{blob.url}?{sas}"
